@@ -1,0 +1,162 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mini Ciudad Flotante · Dana Games</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#8fd8f2}
+#c{position:fixed;inset:0;touch-action:none}
+.hud{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5}
+.title{background:rgba(255,255,255,.88);border-radius:18px;padding:10px 14px;box-shadow:0 8px 24px rgba(20,60,90,.18)}
+.title b{font-size:19px;color:#123}.title span{display:block;font-size:12px;color:#456;margin-top:2px}
+.badge{background:#ffcf3f;color:#5a3d00;font-weight:800;border-radius:999px;padding:8px 11px;font-size:12px;box-shadow:0 8px 24px rgba(20,60,90,.18)}
+.bar{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;z-index:5;padding:0 12px}
+button{border:0;border-radius:999px;padding:14px 18px;font-size:16px;font-weight:800;background:#fff;color:#123;box-shadow:0 10px 26px rgba(20,60,90,.25);min-height:52px}
+button:active{transform:scale(.96)}button.on{background:#123;color:#fff}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(#8fd8f2,#dff6ff);z-index:9;color:#123;font-weight:800;font-size:18px;text-align:center;padding:24px}
+.hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));background:rgba(18,34,51,.72);color:#fff;border-radius:999px;padding:7px 12px;font-size:12px;z-index:5;white-space:nowrap}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/addons/"}}</script>
+</head><body>
+<canvas id="c"></canvas>
+<div id="load">Construyendo tu mini ciudad flotante…</div>
+<div class="hud"><div class="title"><b>🏙️ Mini Ciudad Flotante</b><span>Assets reales Kenney · CC0 · 7 kits</span></div><div class="badge">DANA GAMES</div></div>
+<div class="hint">Arrastra para girar · Pellizca para acercar · Toca un edificio</div>
+<div class="bar"><button id="spin" class="on">↻ Girar</button><button id="night">🌙 Noche</button><button id="cars">🚗 Tráfico</button></div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8fd8f2); scene.fog=new THREE.Fog(0x8fd8f2,34,70);
+const camera=new THREE.PerspectiveCamera(46,1,.1,200); camera.position.set(18,15,21);
+const controls=new OrbitControls(camera,canvas);
+controls.enableDamping=true; controls.maxPolarAngle=1.35; controls.minDistance=9; controls.maxDistance=38;
+controls.target.set(0,1,0); controls.autoRotate=true; controls.autoRotateSpeed=.7;
+const sun=new THREE.DirectionalLight(0xffffff,2.6); sun.position.set(12,18,8); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); sun.shadow.camera.left=-14;sun.shadow.camera.right=14;sun.shadow.camera.top=14;sun.shadow.camera.bottom=-14;
+scene.add(sun); scene.add(new THREE.HemisphereLight(0xcfefff,0x6a9a5a,1.15));
+const lampLight=new THREE.PointLight(0xffc46b,0,30); lampLight.position.set(0,6,0); scene.add(lampLight);
+
+const city=new THREE.Group(); scene.add(city);
+// Isla flotante (base) + nubes
+const grass=new THREE.Mesh(new THREE.CylinderGeometry(9.2,8.4,.7,48),new THREE.MeshStandardMaterial({color:0x69c24f,roughness:1}));
+grass.position.y=-.35; grass.receiveShadow=true; city.add(grass);
+const rock=new THREE.Mesh(new THREE.ConeGeometry(8.2,6.5,9),new THREE.MeshStandardMaterial({color:0x8a6a52,roughness:1,flatShading:true}));
+rock.rotation.x=Math.PI; rock.position.y=-3.9; city.add(rock);
+const rock2=new THREE.Mesh(new THREE.ConeGeometry(3.2,3.4,7),rock.material); rock2.rotation.x=Math.PI; rock2.position.set(3.4,-3.4,-2.5); city.add(rock2);
+const cloudMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,transparent:true,opacity:.92});
+const clouds=[];
+for(let i=0;i<14;i++){const g=new THREE.Group();const n=3+Math.floor(Math.random()*3);
+ for(let j=0;j<n;j++){const s=new THREE.Mesh(new THREE.SphereGeometry(.7+Math.random()*.8,18,14),cloudMat);s.position.set(j*.9-n*.4,Math.random()*.3,Math.random()*.5);s.scale.y=.55;g.add(s)}
+ const a=i/14*Math.PI*2; g.position.set(Math.cos(a)*(12+Math.random()*7),-3.5+Math.random()*5,Math.sin(a)*(12+Math.random()*7));
+ scene.add(g); clouds.push(g);}
+
+const loader=new GLTFLoader(); const cache={};
+async function model(kit,name){const k=kit+'/'+name;
+ if(!cache[k]) cache[k]=await loader.loadAsync(`models/${kit}/${name}.glb`);
+ const o=cache[k].scene.clone(true);
+ o.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true}});
+ return o;}
+const R='kenney_city-kit-roads',C='kenney_city-kit-commercial_2.1',S='kenney_city-kit-suburban_20',
+I='kenney_city-kit-industrial_1.0',CAR='kenney_car-kit',N='kenney_nature-kit',T='kenney_train-kit';
+const pickables=[];
+async function put(kit,name,x,z,ry=0,scale=1,y=0,pick=false){
+ const o=await model(kit,name); o.position.set(x,y,z); o.rotation.y=ry; o.scale.setScalar(scale); city.add(o);
+ if(pick){o.userData.baseY=y;o.userData.bounce=0;pickables.push(o)} return o;}
+
+const cars=[],trams=[];let cityReady=false;
+async function build(){
+ // Carreteras: cruz central + anillo
+ for(let x=-7;x<=7;x++){ if(x!==0) await put(R,'road-straight',x,0,Math.PI/2); }
+ for(let z=-7;z<=7;z++){ if(z!==0) await put(R,'road-straight',0,z,0); }
+ await put(R,'road-crossroad',0,0);
+ for(let x=-4;x<=4;x++){await put(R,'road-straight',x,-4,Math.PI/2);await put(R,'road-straight',x,4,Math.PI/2);}
+ for(let z=-3;z<=3;z++){await put(R,'road-straight',-4,z,0);await put(R,'road-straight',4,z,0);}
+ // Aceras centro comercial
+ for(const [x,z] of [[-2,-2],[-3,-2],[-2,-3],[-3,-3],[2,-2],[3,-2],[2,-3],[3,-3],[-2,2],[-3,2],[2,2],[3,2],[-6,-2],[6,-2],[-6,2],[6,2]])
+   await put(R,'tile-low',x,z);
+ // Rascacielos y tiendas
+ await put(C,'building-skyscraper-b',-2.6,-2.6,.4,1.5,0,true);
+ await put(C,'building-skyscraper-a',-6,-2.2,-.3,1.4,0,true);
+ await put(C,'building-skyscraper-c',6,-2.4,.3,1.4,0,true);
+ const shops=['building-a','building-b','building-c','building-d','building-e','building-f','building-g','building-h'];
+ const shopPos=[[-2,-3.1],[ -3.2,-1.8],[2,-3.1],[3.2,-1.8],[-2,2.4],[3.2,2.2],[-6,2.2],[6,2.2]];
+ for(let i=0;i<shops.length;i++) await put(C,shops[i],shopPos[i][0],shopPos[i][1],i*.7,1.55,0,true);
+ await put(C,'detail-awning',-2,-2.35,0,1.6,.55); await put(C,'detail-parasol-a',2.4,-2.2,0,1.6);
+ // Casas suburbanas
+ const houses=['building-type-a','building-type-b','building-type-c','building-type-d','building-type-e','building-type-f'];
+ const housePos=[[-6,-6],[-3,-6.2],[3,-6.2],[6,-6],[-6,6],[6,6]];
+ for(let i=0;i<houses.length;i++) await put(S,houses[i],housePos[i][0],housePos[i][1],i*1.1,1.35,0,true);
+ // Industria
+ await put(I,'building-a',-6.2,0,Math.PI/2,1.15,0,true);
+ await put(I,'building-c',6.2,0,-Math.PI/2,1.05,0,true);
+ await put(I,'chimney-medium',-6.8,-1.2,0,1.3); await put(I,'detail-tank',6.7,1.3,0,1.4);
+ // Farolas y señal
+ for(const [x,z,r] of [[-1,-.7,0],[1,.7,Math.PI],[-4.7,-4,0],[4.7,4,Math.PI],[-4,4.7,Math.PI/2],[4,-4.7,-Math.PI/2]])
+   await put(R,'light-curved',x,z,r,1.7);
+ await put(R,'sign-highway',-7.4,.8,Math.PI/2,1.5);
+ // Naturaleza
+ const trees=[[-7,-4],[-5,-7],[-1,-6.5],[1.5,-6.8],[5,-7],[7,-4],[-7,4],[-5,7],[-1,6.6],[1.6,6.8],[5,7],[7,4],[-2.5,5.8],[2.5,-5.6]];
+ for(let i=0;i<trees.length;i++){
+   if(i%3===0) await put(N,'tree_default',trees[i][0],trees[i][1],i,1.15);
+   else if(i%3===1) await put(N,'tree_cone',trees[i][0],trees[i][1],i,1.25);
+   else await put(S,'tree-large',trees[i][0],trees[i][1],i,2.1);}
+ for(const [x,z] of [[-5.5,-5],[5.5,-5],[-5.5,5],[5.5,5],[0,-7.6],[0,7.6],[-7.6,0],[7.6,0]]){
+   await put(N,'flower_redA',x,z,0,1.8); await put(N,'flower_yellowA',x+.35,z+.3,1,1.8);
+   await put(N,'grass_large',x-.35,z+.25,2,1.5);}
+ await put(N,'rock_largeA',-7.8,-6.4,.6,1.3); await put(N,'rock_smallA',7.8,6.2,1,1.6);
+ await put(N,'mushroom_red',-4.8,6.4,0,2); await put(S,'planter',1.8,1.8,0,1.8); await put(S,'planter',-1.8,-1.8,0,1.8);
+ await put(CAR,'cone',.8,-.8,0,1.1); await put(CAR,'cone',-.8,.8,0,1.1);
+ // Vía + tranvía (borde sur)
+ for(let x=-6;x<=6;x+=1) await put(T,'railroad-straight',x,7.9,Math.PI/2,.62);
+ const tram=await put(T,'train-tram-modern',0,7.9,Math.PI/2,.55,.22); trams.push(tram);
+ const tram2=await put(T,'train-carriage-wood',0,7.9,Math.PI/2,.55,.22); trams.push(tram2);
+ // Coches en el anillo
+ const carNames=['sedan','taxi','police','suv','hatchback-sports','delivery','firetruck','ambulance'];
+ for(let i=0;i<carNames.length;i++){
+   const c=await put(CAR,carNames[i],0,0,0,.34,.12);
+   cars.push({o:c,t:i/carNames.length,speed:.028+ (i%3)*.006,dir:i%2?1:-1,lane:i%2?.28:-.28});}
+ cityReady=true;document.getElementById('load').style.display='none';
+}
+build().catch(e=>{document.getElementById('load').textContent='No se pudo cargar la ciudad: '+e.message;console.error(e)});
+
+// Tráfico rectangular
+function ringPos(t,lane){ // perímetro -4..4
+ const p=((t%1)+1)%1, side=Math.floor(p*4), f=p*4-side, a=-4+8*f;
+ if(side===0)return[a,-4+lane,Math.PI/2]; if(side===1)return[4-lane,a,0];
+ if(side===2)return[-a,4-lane,-Math.PI/2]; return[-4+lane,-a,Math.PI];}
+let traffic=true,night=false;
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2(); let downAt=0;
+canvas.addEventListener('pointerdown',e=>downAt=performance.now());
+canvas.addEventListener('pointerup',e=>{
+ if(performance.now()-downAt>260)return;
+ ptr.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1); ray.setFromCamera(ptr,camera);
+ const hit=ray.intersectObjects(pickables,true)[0];
+ if(hit){let o=hit.object; while(o.parent&&!pickables.includes(o))o=o.parent; o.userData.bounce=1;}
+});
+const spinBtn=document.getElementById('spin'),nightBtn=document.getElementById('night'),carsBtn=document.getElementById('cars');
+spinBtn.onclick=()=>{controls.autoRotate=!controls.autoRotate;spinBtn.classList.toggle('on',controls.autoRotate)};
+carsBtn.onclick=()=>{traffic=!traffic;carsBtn.classList.toggle('on',!traffic);carsBtn.textContent=traffic?'🚗 Tráfico':'⏸️ Tráfico'};
+nightBtn.onclick=()=>{night=!night;nightBtn.classList.toggle('on',night);nightBtn.textContent=night?'☀️ Día':'🌙 Noche';
+ scene.background.set(night?0x14264d:0x8fd8f2); scene.fog.color.set(night?0x14264d:0x8fd8f2);
+ sun.intensity=night?.55:2.6; lampLight.intensity=night?55:0;};
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize); resize();
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);if(!cityReady)return;const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+ city.position.y=Math.sin(t*.7)*.22; city.rotation.z=Math.sin(t*.4)*.006;
+ clouds.forEach((c,i)=>{c.position.x+=dt*(.18+(i%3)*.05);if(c.position.x>24)c.position.x=-24});
+ if(traffic)for(const c of cars){c.t+=dt*c.speed*c.dir;const[x,z,ry]=ringPos(c.t,c.lane);
+   c.o.position.set(x,.12,z); c.o.rotation.y=ry+(c.dir<0?Math.PI:0);}
+ if(trams.length){const x=Math.sin(t*.22)*5.4,dir=Math.cos(t*.22)>=0?1:-1;
+   trams[0].position.x=x; trams[0].rotation.y=dir>0?Math.PI/2:-Math.PI/2;
+   trams[1].position.x=x-dir*1.75; trams[1].rotation.y=trams[0].rotation.y;}
+ for(const o of pickables)if(o.userData.bounce>0){o.userData.bounce=Math.max(0,o.userData.bounce-dt*1.6);
+   o.position.y=o.userData.baseY+Math.sin(o.userData.bounce*Math.PI)*.55;}
+ controls.update(); renderer.render(scene,camera);}
+animate();
+window.__cityReady=()=>document.getElementById('load').style.display==='none';
+</script></body></html>
